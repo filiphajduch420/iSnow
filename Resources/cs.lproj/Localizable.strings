@@ -85,7 +85,7 @@
 /* Snowmen */
 "Build snowmen on the Dock" = "Stavět sněhuláky na Docku";
 "Number of snowmen" = "Počet sněhuláků";
-"Fade a snowman that covers a window" = "Zprůhlednit sněhuláka, který překáží oknu";
+"Snowmen stand behind windows" = "Sněhuláci stojí za okny";
 "Back to the Dock" = "Zpět na Dock";
 "Drag a snowman with the mouse to put it on a window or anywhere else. If the window moves, it falls." = "Sněhuláka můžeš myší přetáhnout na okno nebo kamkoli jinam. Když se okno pohne, spadne.";
 "Thousands of flakes cost more CPU – 30 fps on the Other tab helps." = "Tisíce vloček víc zatěžují procesor – pomůže 30 fps na záložce Ostatní.";
@@ -238,6 +238,7 @@
 "Copying the new version failed." = "Novou verzi se nepodařilo zkopírovat.";
 "The downloaded app is not iSnow." = "Stažená aplikace není iSnow.";
 "The downloaded app has an unexpected version." = "Stažená aplikace má nečekanou verzi.";
+"The new version needs macOS %@ or later." = "Nová verze potřebuje macOS %@ nebo novější.";
 "The downloaded app's code signature is broken." = "Podpis kódu stažené aplikace je poškozený.";
 "iSnow could not replace itself: %@" = "iSnow se nepodařilo nahradit: %@";
 

@@ -258,8 +258,10 @@ struct SnowYard {
         return y
     }
 
-    func build(into out: inout [Vertex]) {
+    /// `windows` hide the balls, except the one being rolled.
+    func build(into out: inout [Vertex], behind windows: [CGRect]) {
         for st in stacks {
+            let start = out.count
             for (k, r) in st.balls.enumerated() {
                 var x = st.x + (k > 0 ? sin(st.age * 30) * st.wobble * Float(k) * 1.2 : 0)
                 var y = Self.ballY(st, k)
@@ -272,6 +274,7 @@ struct SnowYard {
                 }
                 Self.ball(&out, x: x, y: y, r: r, spin: st.spin[k])
             }
+            if st.id != rolling { Mesh.cutOut(&out, from: start, behind: windows) }
         }
     }
 

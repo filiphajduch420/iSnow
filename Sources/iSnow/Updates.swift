@@ -144,6 +144,11 @@ enum Version {
         }
         return false
     }
+
+    /// Whether this Mac runs macOS `needed` or later (an unreadable version is no obstacle).
+    static func runsHere(_ needed: String, os v: OperatingSystemVersion = ProcessInfo.processInfo.operatingSystemVersion) -> Bool {
+        !isNewer(needed, than: "\(v.majorVersion).\(v.minorVersion).\(v.patchVersion)")
+    }
 }
 
 /// Release notes (GitHub Markdown) as plain lines: no checksum block, images, links or emphasis marks.
@@ -546,6 +551,9 @@ enum UpdateInstaller {
             }
             guard info?["CFBundleShortVersionString"] as? String == version else {
                 throw UpdateError(String(localized: "The downloaded app has an unexpected version."))
+            }
+            if let needed = info?["LSMinimumSystemVersion"] as? String, !Version.runsHere(needed) {
+                throw UpdateError(String(localized: "The new version needs macOS \(needed) or later."))
             }
             guard try run("/usr/bin/codesign", ["--verify", "--strict", staged.path]).status == 0 else {
                 throw UpdateError(String(localized: "The downloaded app's code signature is broken."))

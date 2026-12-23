@@ -48,7 +48,7 @@ struct SimConfig: Codable, Equatable, Sendable {
     var snowman = true
     var snowmanSize: Double = 1.3
     var snowmanCount: Double = 1
-    var snowmanGhost = true            // fade a snowman that covers a window
+    var snowmanGhost = true            // snowmen stand behind windows (off: in front of them)
     var snowmanBreak: Double = 2.0     // minutes between snowmen
     var snowballs = true
     var throwEvery: Double = 30        // seconds

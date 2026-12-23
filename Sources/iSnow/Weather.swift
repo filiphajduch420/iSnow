@@ -216,7 +216,7 @@ final class LivingWeather {
         } else {
             windKind = dir > 0 ? .west : .east
         }
-        let next = WeatherSummary(phase: dominant, temperature: temp.rounded(), wind: windKind)
+        let next = WeatherSummary(phase: dominant, temperature: c.temperature.rounded(), wind: windKind)
         if summary != next { summary = next }
     }
 

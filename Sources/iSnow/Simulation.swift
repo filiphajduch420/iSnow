@@ -321,7 +321,7 @@ final class Simulation {
                     }
                     if isScreenSized(r) {
                         // Going full screen: keep the drift aside instead of dropping it.
-                        if p.stash == nil { p.stash = (p.rect, p.bins, p.icicles, p.frost) }
+                        if p.stash == nil || (!isScreenSized(p.rect) && p.bins.contains { $0 > 0 }) { p.stash = (p.rect, p.bins, p.icicles, p.frost) }
                         p.rect = r
                         p.resize(binW: Self.binW)
                         p.icicles = []
@@ -1731,8 +1731,11 @@ final class Simulation {
         treeHidden = localOcc.contains { $0.intersects(r) }
     }
 
-    /// Whether one of `rects` reaches down to where the tree and the decorations stand.
+    /// Whether one of `rects` reaches a snowman or down to where the tree and the decorations stand.
     private func hidesDecorations(_ rects: [CGRect]) -> Bool {
+        if cfg.snowmanGhost, snowmen.contains(where: { s in s.bodyRect.map { b in rects.contains { $0.intersects(b) } } ?? false }) {
+            return true
+        }
         guard decorOn || treePos != nil || cfg.countdownSign else { return false }
         let top = 130 * CGFloat(max(cfg.treeSize, cfg.decorSize)) + CGFloat(driftHeight(Self.groundKey, at: treePos?.x ?? 0))
         return rects.contains { $0.minY < top }
@@ -1842,22 +1845,25 @@ final class Simulation {
             } else {
                 s.userPlaced = false
             }
-            // Fade it when it covers a window (behind the Dock or in front of its own window), and hide
-            // it completely under menus, popovers and notifications.
+            // It stands behind the windows in front of its own one (see `windowsBefore`); under menus, popovers
+            // and notifications it is hidden completely.
             s.ghost = false
             // Its window is on another Space (or hidden): the snowman comes back with it.
             s.hidden = s.userPlaced && !s.carried && piles[s.hostKey]?.parkedSince != nil
             if let body = s.bodyRect {
-                if cfg.snowmanGhost {
-                    for w in windowRects {
-                        if w.key == s.hostKey { break }
-                        if w.rect.intersects(body.insetBy(dx: 4, dy: 2)) { s.ghost = true; break }
-                    }
-                }
+                s.ghost = windowsBefore(s).contains { $0.intersects(body.insetBy(dx: 4, dy: 2)) }
                 if !s.carried && localOcc.contains(where: { $0.intersects(body) }) { s.hidden = true }
             }
             snowmen[i] = s
         }
+    }
+
+    /// The windows that hide snowman `s`: all of them, or those in front of the window it stands on. None while
+    /// it is in your hand or falls, or when snowmen are set to stand in front of windows.
+    private func windowsBefore(_ s: Snowman) -> [CGRect] {
+        guard cfg.snowmanGhost, !s.carried, !s.falling else { return [] }
+        guard let i = windowRects.firstIndex(where: { $0.key == s.hostKey }) else { return coverRects }
+        return windowRects[..<i].map(\.rect) + coverRects.dropFirst(windowRects.count)      // + the ones without snow
     }
 
     private func stepSnowmen(dt: Float) {
@@ -2485,8 +2491,14 @@ final class Simulation {
         }
         buildHolidays(into: &out, cached: cached, style: style)            // [1.3 holidays]
         buildDecor(into: &out)                                             // [1.3 decor] house, window wreath
-        if hostsSnowman { yard.build(into: &out) }        // [1.3 snowmen] rolled balls
-        if hostsSnowman { for s in snowmen where !s.hidden { s.build(into: &out) } }
+        if hostsSnowman { yard.build(into: &out, behind: cfg.snowmanGhost ? coverRects : []) }        // [1.3 snowmen] rolled balls
+        if hostsSnowman {
+            for s in snowmen where !s.hidden {
+                let start = out.count
+                s.build(into: &out)
+                Mesh.cutOut(&out, from: start, behind: windowsBefore(s))
+            }
+        }
         for s in skiers where !localOcc.contains(where: { $0.contains(CGPoint(x: CGFloat(s.x), y: CGFloat(s.y + 10))) }) {
             s.build(into: &out, t: drawTime)
         }

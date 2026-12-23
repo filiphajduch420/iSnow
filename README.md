@@ -156,9 +156,9 @@ force that path).
   colder, the more. Above zero the snow gets wet and melts quickly, icicles melt and snowmen shrink;
   above +4 °C it turns to sleet and nothing settles.
 - **Stays out of your way:** snow at the bottom never covers the Dock's icons and hides behind
-  windows, the tree and the decorations stand behind windows, icicles never hang into the Dock, snowmen
-  and the tree hide under menus and popovers, and a snowman that covers a window
-  fades out and lets clicks through. Without Accessibility permission the Dock's position is estimated.
+  windows, snowmen, the tree and the decorations stand behind windows, icicles never hang into the Dock,
+  and snowmen and the tree hide under menus and popovers. Without Accessibility permission the Dock's
+  position is estimated.
 - **Full-screen apps** (also on Macs with a notch and in Split View) get only a faded snowfall –
   30 % by default, adjustable down to none – and the icicles at the top. Drifts, snowmen and the
   tree hide and come back exactly as they were when you leave full screen or switch Spaces.
@@ -215,7 +215,7 @@ notch, open iSnow again from Finder or Spotlight and the Settings window comes u
 |---|---|
 | Snowfall | Preset, density, maximum number of flakes, temperature, flake size, fall speed, wind, sparkle, calm snow over the active window, snow color, living weather and how strongly it changes |
 | Drifts | Where snow settles (windows, Dock, desktop icons, widgets, menu bar), unlimited hills or a maximum drift height on windows and at the bottom, pile-up speed, *Shake Off All Snow*, window frost, icicles and their length |
-| Snowman | On/off, number of snowmen, size, break between snowmen, fading when covering a window, *Back to the Dock*, *Build Now*, snowball fight and how often they throw, outfits, skiers – how often and how many at once, *Send Skiers Now*, the penguin and how often it visits, *Send a Penguin Now* |
+| Snowman | On/off, number of snowmen, size, break between snowmen, standing behind windows or in front of them, *Back to the Dock*, *Build Now*, snowball fight and how often they throw, outfits, skiers – how often and how many at once, *Send Skiers Now*, the penguin and how often it visits, *Send a Penguin Now* |
 | Holidays | Christmas mode (off, on, automatic), the tree and its size, lights under the menu bar, Santa hats, light style, size and brightness, lights while the snow is paused, Santa's sleigh, *Send Santa Now*, lights on the front window, the countdown sign, New Year's Eve and *Launch Fireworks Now* |
 | Other | Cursor interaction, the snowplow and the snow height it comes at, *Send the Snowplow Now*, frosted screen edges, snow over full-screen apps (opacity), 30 / 60 / 120 fps, sharp Retina rendering, battery saver, launch at login, Fahrenheit, hiding from screenshots and screen sharing, *Restore Defaults* |
 | About | Version, *Check for Updates*, automatic update checks, links to the iSnow website, source code and releases, and to the author |

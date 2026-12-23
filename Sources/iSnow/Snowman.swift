@@ -43,7 +43,7 @@ struct Snowman {
     var carried = false              // being dragged right now
     var falling = false
     var vy: Float = 0
-    var ghost = false                // faded because it covers a window
+    var ghost = false                // partly or wholly behind a window: no clicks, no throws
     var santaHat = false
     var hidden = false               // under a menu or popover: not drawn, not clickable
     var lookAt: SIMD2<Float>?        // the cursor – the eyes follow it
@@ -429,14 +429,6 @@ struct Snowman {
     // MARK: Drawing
 
     func build(into out: inout [Vertex]) {
-        let start = out.count
-        buildBody(into: &out)
-        if ghost && !carried {
-            for i in start..<out.count { out[i].a *= 0.22 }
-        }
-    }
-
-    private func buildBody(into out: inout [Vertex]) {
         let center: RGBA = (1, 1, 1, 1)
         let rim: RGBA = (0.78, 0.84, 0.94, 1)
         let dark: RGBA = (0.13, 0.13, 0.17, 1)

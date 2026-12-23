@@ -234,7 +234,7 @@ private struct SnowmanTab: View {
                 ValueSlider(title: "Break between snowmen", value: $settings.config.snowmanBreak, range: R.snowmanBreak) {
                     $0 < 1 ? String(localized: "\(Int($0 * 60)) s") : String(localized: "\(Int($0.rounded())) min")
                 }
-                Toggle("Fade a snowman that covers a window", isOn: $settings.config.snowmanGhost)
+                Toggle("Snowmen stand behind windows", isOn: $settings.config.snowmanGhost)
                 Toggle("Dress snowmen in hats and colourful scarves", isOn: $settings.config.snowmanOutfits)   // [1.3 snowmen]
                 HStack {
                     Spacer()
