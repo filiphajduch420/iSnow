@@ -156,9 +156,9 @@ force that path).
   colder, the more. Above zero the snow gets wet and melts quickly, icicles melt and snowmen shrink;
   above +4 °C it turns to sleet and nothing settles.
 - **Stays out of your way:** snow at the bottom never covers the Dock's icons and hides behind
-  windows, icicles never hang into the Dock, snowmen and the tree hide under menus and popovers, and
-  a snowman that covers a window fades out and lets clicks through. Without Accessibility permission
-  the Dock's position is estimated.
+  windows, the tree and the decorations stand behind windows, icicles never hang into the Dock, snowmen
+  and the tree hide under menus and popovers, and a snowman that covers a window
+  fades out and lets clicks through. Without Accessibility permission the Dock's position is estimated.
 - **Full-screen apps** (also on Macs with a notch and in Split View) get only a faded snowfall –
   30 % by default, adjustable down to none – and the icicles at the top. Drifts, snowmen and the
   tree hide and come back exactly as they were when you leave full screen or switch Spaces.

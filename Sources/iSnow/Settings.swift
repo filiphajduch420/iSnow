@@ -159,7 +159,10 @@ struct SimConfig: Codable, Equatable, Sendable {
     /// Reads the stored config. A key with a wrong type only falls back to its own default (the other keys
     /// are kept), and every value is clamped to the range the settings UI allows.
     static func load(from d: UserDefaults) -> SimConfig {
-        guard let data = d.data(forKey: "config") else { return SimConfig() }
+        guard let data = d.data(forKey: "config") else {
+            d.set(true, forKey: "plowHeight60")       // nothing stored yet: no old default to update later
+            return SimConfig()
+        }
         var cfg = decodeLeniently(data)
         Holidays.migrate(&cfg, stored: data)      // [1.3 holidays] the old Christmas switch → mode
         // The plow used to come at 30 pt – let the hill grow higher now (one-time update of the old default).
@@ -334,6 +337,7 @@ final class Settings {
         let p = config.paused
         config = SimConfig()
         config.paused = p
+        if persists { Updater.shared.reschedule() }     // the daily check may be back on
     }
 
     private func scheduleSave() {

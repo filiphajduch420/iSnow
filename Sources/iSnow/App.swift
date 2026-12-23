@@ -356,7 +356,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if tracker.dockAutoHides {
             // Backup for the overlay's edge check (it only runs while the snow animates).
             let m = NSEvent.mouseLocation
-            if NSScreen.screens.contains(where: { m.y <= $0.frame.minY + 1.5 && m.x >= $0.frame.minX && m.x <= $0.frame.maxX }) {
+            if NSScreen.screens.contains(where: { abs(m.y - $0.frame.minY) <= 1.5 && m.x >= $0.frame.minX && m.x <= $0.frame.maxX }) {
                 dockWatchUntil = max(dockWatchUntil, now + 1.5)
             }
         }
@@ -395,12 +395,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             o.fps = cfg.fps
             o.calmAtLowerRate = cfg.calmLowerRate
-            if o.sim.sync(windows: tracker.windows, occluders: tracker.overlayOccluders, dock: tracker.dockFrame,
+            if o.sim.sync(windows: tracker.windows, plainWindows: tracker.plainWindows,
+                          occluders: tracker.overlayOccluders, dock: tracker.dockFrame,
                           icons: tracker.icons, widgets: tracker.widgets, dockEstimated: tracker.dockEstimated,
                           dockAvoid: tracker.dockAvoid, dockAutoHides: tracker.dockAutoHides,
-                          // In a full-screen Space the menu bar windows stay listed (just auto-hidden), but the
-                          // Dock's own window disappears – treat that as "no menu bar" for full-screen detection.
-                          menuBars: tracker.dockWindowOnScreen ? tracker.menuBars : [],
+                          menuBars: tracker.shownMenuBars,
                           activeWindow: tracker.activeWindow,
                           now: now, cfg: cfg) || o.sim.isAnimating {
                 o.wake()
@@ -421,7 +420,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             buttonDown: NSEvent.pressedMouseButtons != 0, atSnowman: atSnowman,
             animating: overlays.contains { $0.sim.isAnimating },
             allFullscreen: !overlays.isEmpty && overlays.allSatisfy { $0.sim.isFullscreenPaused })
-        let dockShownOrComing = tracker.dockAutoHides && (now < dockWatchUntil || tracker.dockFrame != nil)
+        let dockShownOrComing = tracker.dockAutoHides && settings.axTrusted
+            && !overlays.allSatisfy { $0.sim.isFullscreenPaused } && (now < dockWatchUntil || tracker.dockFrame != nil)
         setPollInterval(dockShownOrComing ? min(interval, PollSchedule.dockWatch) : interval)
     }
 
@@ -490,7 +490,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         var next: [Overlay] = []
         for s in NSScreen.screens {
             if let i = old.firstIndex(where: { $0.matches(s) }) {
-                next.append(old.remove(at: i))
+                let o = old.remove(at: i)
+                // A display that went away for a moment: the system may have moved its window meanwhile.
+                if o.window.frame != s.frame { o.window.setFrame(s.frame, display: false) }
+                next.append(o)
             } else {
                 let o = Overlay(screen: s, renderer: renderer, hostsSnowman: false)
                 o.suspended = suspended

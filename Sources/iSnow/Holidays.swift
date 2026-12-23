@@ -53,7 +53,8 @@ enum Holidays {
     }
 
     static func info(at d: Date) -> Info {
-        let c = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute, .second], from: d)
+        // Always the Gregorian calendar: the Mac's own may count other months or years.
+        let c = Calendar(identifier: .gregorian).dateComponents([.year, .month, .day, .hour, .minute, .second], from: d)
         return Info(year: c.year ?? 2000, month: c.month ?? 6, day: c.day ?? 1, hour: c.hour ?? 12,
                     minute: c.minute ?? 0, second: c.second ?? 0)
     }

@@ -71,6 +71,8 @@ struct SnowYard {
             if let sf = surfaceFor(st.key) {
                 let goal = sf.top + height(st.key, st.x) * 0.85
                 st.baseY += (goal - st.baseY) * min(1, dt * 8)
+            } else {
+                st.key = -1        // the Dock slid away under it: down to the ground
             }
             if st.lift < 1 { st.lift = min(1, st.lift + dt / 0.55) }
             // Thaw (and very slowly even in frost, so forgotten balls don't stay forever).

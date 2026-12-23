@@ -169,6 +169,73 @@ enum Mesh {
         circle(&out, cx: cx, cy: cy, r: r, center: color, rim: color, segments: 12)
     }
 
+    /// Cuts the triangles from vertex `start` on out where `rects` cover them, so what they draw stands behind
+    /// those windows (the overlay itself lies above every window). Triangles that reach into a rect are split
+    /// along its edges with their colours interpolated, so the part that stays looks exactly as before.
+    static func cutOut(_ out: inout [Vertex], from start: Int, behind rects: [CGRect]) {
+        guard start < out.count, !rects.isEmpty else { return }
+        var x0 = Float.infinity, x1 = -Float.infinity, y0 = Float.infinity, y1 = -Float.infinity
+        for i in start..<out.count {
+            x0 = min(x0, out[i].x); x1 = max(x1, out[i].x)
+            y0 = min(y0, out[i].y); y1 = max(y1, out[i].y)
+        }
+        var kept: [Vertex] = [], rest: [Vertex] = [], next: [Vertex] = [], drawn: [Vertex] = []    // reused
+        for r in rects {
+            let l = Float(r.minX), rt = Float(r.maxX), b = Float(r.minY), t = Float(r.maxY)
+            guard l < x1, rt > x0, b < y1, t > y0 else { continue }
+            kept.removeAll(keepingCapacity: true)
+            kept.reserveCapacity(out.count - start)
+            var i = start
+            while i + 2 < out.count {
+                let a = out[i], c = out[i + 1], d = out[i + 2]
+                i += 3
+                let left = min(a.x, c.x, d.x), right = max(a.x, c.x, d.x)
+                let low = min(a.y, c.y, d.y), high = max(a.y, c.y, d.y)
+                if right <= l || left >= rt || high <= b || low >= t {
+                    kept.append(a); kept.append(c); kept.append(d)
+                } else if left < l || right > rt || low < b || high > t {
+                    // Peel off the part outside each edge; what is left at the end lies inside the rect.
+                    rest.removeAll(keepingCapacity: true)
+                    rest.append(a); rest.append(c); rest.append(d)
+                    if left < l { peel(&kept, &rest, &next, &drawn) { l - $0.x } }
+                    if right > rt { peel(&kept, &rest, &next, &drawn) { $0.x - rt } }
+                    if low < b { peel(&kept, &rest, &next, &drawn) { b - $0.y } }
+                    if high > t { peel(&kept, &rest, &next, &drawn) { $0.y - t } }
+                }
+            }
+            out.replaceSubrange(start..., with: kept)
+        }
+    }
+
+    /// Splits the convex polygon `poly` where `outside` changes its sign: the positive part goes to `out`, the
+    /// rest stays in `poly`. `next` and `drawn` are scratch.
+    @inline(__always)
+    private static func peel(_ out: inout [Vertex], _ poly: inout [Vertex], _ next: inout [Vertex],
+                             _ drawn: inout [Vertex], _ outside: (Vertex) -> Float) {
+        guard poly.count > 2 else { return }
+        next.removeAll(keepingCapacity: true)
+        drawn.removeAll(keepingCapacity: true)
+        var p = poly[poly.count - 1], dp = outside(p)
+        for q in poly {
+            let dq = outside(q)
+            if (dp > 0 && dq < 0) || (dp < 0 && dq > 0) {
+                let k = dp / (dp - dq)
+                let m = Vertex(x: p.x + (q.x - p.x) * k, y: p.y + (q.y - p.y) * k, r: p.r + (q.r - p.r) * k,
+                               g: p.g + (q.g - p.g) * k, b: p.b + (q.b - p.b) * k, a: p.a + (q.a - p.a) * k)
+                drawn.append(m)
+                next.append(m)
+            }
+            if dq >= 0 { drawn.append(q) }
+            if dq <= 0 { next.append(q) }
+            p = q
+            dp = dq
+        }
+        if drawn.count > 2 {
+            for i in 1..<(drawn.count - 1) { out.append(drawn[0]); out.append(drawn[i]); out.append(drawn[i + 1]) }
+        }
+        swap(&poly, &next)
+    }
+
     /// Thick line segment (snowman arms).
     static func line(_ out: inout [Vertex], _ a: (Float, Float), _ b: (Float, Float), width: Float, color: RGBA) {
         let dx = b.0 - a.0, dy = b.1 - a.1

@@ -96,7 +96,7 @@ final class Simulation {
     var hostsSnowman: Bool {
         didSet {
             // The Dock moved to another screen: the snowmen and the tree move with it.
-            if !hostsSnowman { snowmen = []; treePos = nil }
+            if !hostsSnowman { snowmen = []; treePos = nil; santa = nil }
         }
     }
 
@@ -129,7 +129,6 @@ final class Simulation {
     // [1.3 decor] gingerbread house, candy canes and saplings (ChristmasDecor)
     var decorItems = ChristmasDecor.scatter()         // settable for debug renders (ISNOW_DECOR=canes)
     private var housePos: (x: Float, y: Float)?
-    private var houseGhost = false
     private var decorBlocked: [ClosedRange<Float>] = []   // x ranges kept free of candy canes and saplings
     var snowmen: [Snowman] = []
     // [1.3 snowmen] runtime only (not persisted), set by the holidays code.
@@ -139,6 +138,8 @@ final class Simulation {
     var seasonalHat: Snowman.Hat? = nil       // overrides every snowman's wardrobe hat
     var sparklers = false                     // snowmen hold a sparkler (New Year's Eve)
     private var windowRects: [(key: Int, rect: CGRect)] = []   // front to back
+    /// Every window on this screen, also those that collect no snow: the tree and the decorations stand behind them.
+    private var coverRects: [CGRect] = []
     private var dockLocal: CGRect?
     private var treePos: (x: Float, y: Float)?
     private var noIcicles: CGRect?          // the Dock (plus a margin): icicles never hang into it
@@ -152,7 +153,6 @@ final class Simulation {
     private var layoutDock: CGRect? { dockTransient ? dockRest : dockLocal }
     private var lastDockTop: Float = -1000    // the auto-hiding Dock's top at the last sync (rising = coming up)
     private var avoidLocal: CGRect?         // area around the Dock kept free of other snow
-    private var treeGhost = false
     private var treeHidden = false            // under a menu or popover
     private var treeSnow: Float = 0           // [1.3 tree] snow on the branches, 0…1 in quarter steps
     private var localOcc: [CGRect] = []       // menus, popovers, notifications (local coordinates)
@@ -228,7 +228,7 @@ final class Simulation {
 
     /// Returns true when something changed and a redraw is needed.
     @discardableResult
-    func sync(windows: [TrackedWindow], occluders: [CGRect], dock: CGRect?, icons: [CGRect],
+    func sync(windows: [TrackedWindow], plainWindows: [CGRect] = [], occluders: [CGRect], dock: CGRect?, icons: [CGRect],
               widgets: [TrackedWindow] = [], dockEstimated: Bool = false, dockAvoid: CGRect? = nil,
               dockAutoHides: Bool = false,
               menuBars: [CGRect]? = nil, activeWindow: CGRect? = nil, now: Double, cfg: SimConfig) -> Bool {
@@ -390,6 +390,7 @@ final class Simulation {
                 if p.frostSeed == 0 { p.frostSeed = UInt64(truncatingIfNeeded: w.id) &* 0x9E37_79B9_7F4A_7C15 | 1 }
                 if updateVisibility(p, occluders: front) { changed = true }
                 if updateLimit(p, windows: Array(front.dropFirst(localOcc.count))) { changed = true }
+                if p.frost > 0.01, p.occluders != front { p.dirty = true; changed = true }     // frost corners
                 p.occluders = front
                 order.append(p)
             }
@@ -397,6 +398,13 @@ final class Simulation {
             rects.append((w.id, r))
         }
         windowRects = rects
+        let covers = rects.map(\.rect) + plainWindows.map { $0.offsetBy(dx: -origin.x, dy: -origin.y) }.filter { $0.intersects(bounds) }
+        if covers != coverRects {
+            // Follow a moving window closely also when it carries no snow (its cut edge moves with it).
+            if hostsSnowman && covers.count == coverRects.count && hidesDecorations(covers + coverRects) { windowMoving = true }
+            coverRects = covers
+            changed = true
+        }
         // Dock – its drift reaches above the Dock, so windows hide it (e.g. a zoomed window).
         dockLocal = nil
         if !dockTransient { dockRest = nil }
@@ -898,7 +906,7 @@ final class Simulation {
                 if !plow.visible && groundNeedsPlowing { plow.startAutopilot(leftToRight: Bool.random(), screenWidth: W) }
             }
         }
-        if plow.visible || plow.input != 0 {
+        if !fullscreen, plow.visible || plow.input != 0 {
             plow.step(dt: fdt, screenWidth: W, ground: piles[Self.groundKey], binW: Self.binW, debris: &debris,
                       dock: dockLocal, dockPile: piles[Self.dockKey])
         }
@@ -948,6 +956,7 @@ final class Simulation {
 
     private func stepSkier(dt: Double) {
         if cfg.skier && !cfg.paused && !fullscreen && skiers.isEmpty && queuedSkiers.isEmpty {
+            nextSkier = min(nextSkier, max(0.5, cfg.skierInterval) * 72)       // the setting was shortened
             if nextSkier < 0 { nextSkier = min(skierInterval(), 45) }     // the first group comes soon
             nextSkier -= dt
             if nextSkier <= 0 {
@@ -1044,6 +1053,7 @@ final class Simulation {
     private func stepPenguins(dt: Double) {
         guard hostsSnowman, !fullscreen else { penguins = []; chickIn = nil; return }
         if cfg.penguin && !cfg.paused && penguins.isEmpty && chickIn == nil && cfg.temperature <= 2 {
+            nextPenguin = min(nextPenguin, max(1, cfg.penguinInterval) * 72)     // the setting was shortened
             if nextPenguin < 0 { nextPenguin = min(penguinInterval(), 120) }     // the first one comes soon
             nextPenguin -= dt
             if nextPenguin <= 0 { nextPenguin = reindeer.isEmpty && startPenguin(chick: false) ? penguinInterval() : 30 }   // [1.3 reindeer] one visitor at a time
@@ -1120,6 +1130,7 @@ final class Simulation {
     private func stepReindeer(dt: Double) {
         guard hostsSnowman, !fullscreen else { reindeer = []; return }
         if cfg.christmas && cfg.reindeer && !cfg.paused && reindeer.isEmpty {
+            nextReindeer = min(nextReindeer, max(1, cfg.reindeerInterval) * 72)  // the setting was shortened
             if nextReindeer < 0 { nextReindeer = min(reindeerInterval(), 150) }     // the first one comes soon
             nextReindeer -= dt
             if nextReindeer <= 0 { nextReindeer = penguins.isEmpty && startReindeer() ? reindeerInterval() : 20 }
@@ -1201,7 +1212,7 @@ final class Simulation {
             // Faded snow keeps falling over full-screen apps (unless set to none).
             return (!cfg.paused && cfg.fullscreenSnow >= 0.02) || !flakes.isEmpty || !debris.isEmpty
         }
-        if !skiers.isEmpty || !queuedSkiers.isEmpty { return true }
+        if !skiers.isEmpty || (!queuedSkiers.isEmpty && !cfg.paused) { return true }
         if !penguins.isEmpty || chickIn != nil { return true }        // [1.3 penguin] it waddles off
         if !reindeer.isEmpty { return true }                          // [1.3 reindeer] it trots off
         // Paused: the lights only keep twinkling if the user wants that.
@@ -1212,6 +1223,7 @@ final class Simulation {
         if !flakes.isEmpty || !debris.isEmpty || !shards.isEmpty || !snowballs.isEmpty || santa != nil { return true }
         if !blownPowder.isEmpty { return true }      // [1.3 weather] powder still in the air fades out (not frozen)
         if plow.isMoving || plow.input != 0 { return true }
+        if shovelAt != nil { return true }           // until ⌥ is released, else the shovel stays painted
         // While paused only a snowman in your hand or in the air needs frames.
         return hostsSnowman && snowmen.contains { $0.carried || $0.falling }
     }
@@ -1716,14 +1728,22 @@ final class Simulation {
         let full = Float(min(28, max(6, cfg.groundDepth * 0.8)))
         treeSnow = (min(1, drift / full) * 4).rounded() / 4
         let r = Christmas.treeRect(x: x, baseY: y, scale: s).insetBy(dx: 12, dy: 6)
-        treeGhost = cfg.snowmanGhost && windowRects.contains { $0.rect.intersects(r) }
         treeHidden = localOcc.contains { $0.intersects(r) }
+    }
+
+    /// Whether one of `rects` reaches down to where the tree and the decorations stand.
+    private func hidesDecorations(_ rects: [CGRect]) -> Bool {
+        guard decorOn || treePos != nil || cfg.countdownSign else { return false }
+        let top = 130 * CGFloat(max(cfg.treeSize, cfg.decorSize)) + CGFloat(driftHeight(Self.groundKey, at: treePos?.x ?? 0))
+        return rects.contains { $0.minY < top }
     }
 
     /// Default spot for snowman i: along the top of the Dock from the right, then beside the Dock.
     private func slot(_ i: Int, size sz: Float) -> (key: Int, x: Float, y: Float) {
         let gap = 64 * sz
-        if dockTransient, let d = dockRest {
+        // There is no room to line up to the right of a Dock on the right side of the screen.
+        let layoutDock = layoutDock.flatMap { $0.height > $0.width && $0.midX > size.width / 2 ? nil : $0 }
+        if dockTransient, let d = layoutDock {
             // An auto-hiding Dock: line up on the ground to the right of where it shows up (the tree is on
             // the left), so the Dock never comes up through a snowman.
             let gx = Float(d.maxX) + 40 * sz + Float(i) * gap
@@ -1825,7 +1845,8 @@ final class Simulation {
             // Fade it when it covers a window (behind the Dock or in front of its own window), and hide
             // it completely under menus, popovers and notifications.
             s.ghost = false
-            s.hidden = false
+            // Its window is on another Space (or hidden): the snowman comes back with it.
+            s.hidden = s.userPlaced && !s.carried && piles[s.hostKey]?.parkedSince != nil
             if let body = s.bodyRect {
                 if cfg.snowmanGhost {
                     for w in windowRects {
@@ -1833,7 +1854,7 @@ final class Simulation {
                         if w.rect.intersects(body.insetBy(dx: 4, dy: 2)) { s.ghost = true; break }
                     }
                 }
-                s.hidden = !s.carried && localOcc.contains { $0.intersects(body) }
+                if !s.carried && localOcc.contains(where: { $0.intersects(body) }) { s.hidden = true }
             }
             snowmen[i] = s
         }
@@ -1867,12 +1888,12 @@ final class Simulation {
                 snowmen[i].flyingHat?.rest = below.top + driftHeight(below.key, at: h.x) * 0.85 + 1
             }
             let wantsThrow = snowmen[i].step(dt: dt, debris: &debris, shards: &shards)
-            if wantsThrow && cfg.snowballs && !snowmen[i].ghost {
+            if wantsThrow && cfg.snowballs && !snowmen[i].ghost && !snowmen[i].hidden {
                 // [1.3 snowmen] with two or more snowmen, some throws go at each other
                 if Float.random(in: 0...1) < 0.4, let v = fightTarget(for: i) { throwSnowball(from: i, atSnowman: v) }
                 else { throwSnowball(from: i) }
             }
-            if let target = snowmen[i].takeRetort(), cfg.snowballs, !snowmen[i].ghost {
+            if let target = snowmen[i].takeRetort(), cfg.snowballs, !snowmen[i].ghost, !snowmen[i].hidden {
                 if target >= 0, let t = snowmanIndex(target), snowmen[t].phase == .standing {
                     throwSnowball(from: i, atSnowman: t)
                 } else if target < 0, let m = mouseLocal {
@@ -1898,7 +1919,8 @@ final class Simulation {
             s.wobble = 1
             s.hostKey = target.key
             s.hostRect = surfaceRect(target.key)
-            s.offsetX = s.anchorX - Float(s.hostRect?.minX ?? 0)
+            // On the surface, not past its end (it would fall again and again).
+            s.offsetX = max(0, min(Float(s.hostRect?.width ?? 0) - 6, s.anchorX - Float(s.hostRect?.minX ?? 0)))
             s.userPlaced = true
             for _ in 0..<8 {
                 let a = Float.random(in: 0.2...(.pi - 0.2)), v = Float.random(in: 40...120)
@@ -2138,7 +2160,7 @@ final class Simulation {
                 launchSanta()
             }
         }
-        guard var sl = santa else { return }
+        guard var sl = santa, !fullscreen else { return }
         sl.t += dt
         sl.x += sl.dir * 190 * dt
         sl.y += cos(sl.t * 1.7) * 14 * dt
@@ -2246,7 +2268,11 @@ final class Simulation {
         }
         guard hostsSnowman, let spot = holidaySpot else { return }
         let s = Float(cfg.treeSize)
-        if !holiday.presents.isEmpty { holiday.buildPresents(into: &out, ground: holidayGround, alpha: treeGhost ? 0.22 : 1) }
+        if !holiday.presents.isEmpty {
+            let start = out.count
+            holiday.buildPresents(into: &out, ground: holidayGround, alpha: 1)
+            Mesh.cutOut(&out, from: start, behind: coverRects)
+        }
         let sign = cfg.countdownSign ? holiday.sign(christmas: cfg.christmas, newYear: cfg.newYear) : nil
         if cached { holiday.drawnSign = sign }
         guard let items = sign else { return }
@@ -2254,8 +2280,9 @@ final class Simulation {
         let ground = holidayGround(x)
         let box = CGRect(x: CGFloat(x - 32 * s), y: CGFloat(ground), width: CGFloat(64 * s), height: CGFloat(36 * s))
         guard !localOcc.contains(where: { $0.intersects(box) }) else { return }
-        let ghost = cfg.snowmanGhost && windowRects.contains { $0.rect.intersects(box.insetBy(dx: 6, dy: 4)) }
-        HolidayScene.buildSign(into: &out, items: items, x: x, ground: ground, scale: s, t: drawTime, alpha: ghost ? 0.22 : 1)
+        let start = out.count
+        HolidayScene.buildSign(into: &out, items: items, x: x, ground: ground, scale: s, t: drawTime, alpha: 1)
+        Mesh.cutOut(&out, from: start, behind: coverRects)
     }
 
     // MARK: - Christmas decorations [1.3 decor]
@@ -2309,7 +2336,6 @@ final class Simulation {
             let r = ChristmasDecor.houseRect(x: x, baseY: y, scale: ds)
             if !localOcc.contains(where: { $0.intersects(r) }) {
                 housePos = (x, y)
-                houseGhost = cfg.snowmanGhost && windowRects.contains { $0.rect.intersects(r.insetBy(dx: 8, dy: 6)) }
                 decorBlocked.append(x - half - 6...x + half + 6)
             }
         }
@@ -2319,6 +2345,7 @@ final class Simulation {
     /// They sink in as the snow piles up, about two thirds of each one keep showing.
     private func buildBuriedDecor(into out: inout [Vertex]) {
         guard decorOn, let ground = piles[Self.groundKey] else { return }
+        let start = out.count
         let s = Float(cfg.decorSize) * 0.95
         for it in decorItems {
             let x = it.u * W, hw = ChristmasDecor.halfWidth(it, scale: s)
@@ -2328,11 +2355,9 @@ final class Simulation {
             let h = ChristmasDecor.height(it, scale: s)
             let y = max(0, driftHeight(Self.groundKey, at: x) - 0.34 * h)
             if localOcc.contains(where: { $0.contains(CGPoint(x: CGFloat(x), y: CGFloat(y + h * 0.7))) }) { continue }
-            let ghost = cfg.snowmanGhost && windowRects.contains {
-                $0.rect.intersects(CGRect(x: CGFloat(x - hw), y: CGFloat(y), width: CGFloat(2 * hw), height: CGFloat(h)))
-            }
-            ChristmasDecor.item(&out, it, x: x, baseY: y, scale: s, alpha: ghost ? 0.22 : 1)
+            ChristmasDecor.item(&out, it, x: x, baseY: y, scale: s, alpha: 1)
         }
+        Mesh.cutOut(&out, from: start, behind: coverRects)
     }
 
     /// The gingerbread house by the Dock and the wreath on the front window.
@@ -2341,8 +2366,10 @@ final class Simulation {
         if hostsSnowman, let p = housePos {
             let info = holiday.info
             let wreath = info.giftDays && !(info.day == 24 && info.hour < 16)
+            let start = out.count
             ChristmasDecor.house(&out, x: p.x, baseY: p.y, scale: Float(cfg.decorSize), t: drawTime, wind: wind,
-                                 wreath: wreath, alpha: houseGhost ? 0.22 : 1)
+                                 wreath: wreath, alpha: 1)
+            Mesh.cutOut(&out, from: start, behind: coverRects)
         }
         // A wreath in the middle of the front window's top edge (where it fits and nothing covers it).
         if let span = windowLightSpan(), let r = activeRect?.standardized, r.width >= 300 {
@@ -2446,13 +2473,15 @@ final class Simulation {
             }
         }
         if hostsSnowman, let p = treePos, !treeHidden {
+            let start = out.count
             if cached {
                 Christmas.tree(&out, cache: &treeCache, x: p.x, baseY: p.y, scale: Float(cfg.treeSize), t: drawTime,
-                               style: style, alpha: treeGhost ? 0.22 : 1, snow: treeSnow)
+                               style: style, alpha: 1, snow: treeSnow)
             } else {
                 Christmas.tree(&out, x: p.x, baseY: p.y, scale: Float(cfg.treeSize), t: drawTime, style: style,
-                               alpha: treeGhost ? 0.22 : 1, snow: treeSnow)
+                               alpha: 1, snow: treeSnow)
             }
+            Mesh.cutOut(&out, from: start, behind: coverRects)
         }
         buildHolidays(into: &out, cached: cached, style: style)            // [1.3 holidays]
         buildDecor(into: &out)                                             // [1.3 decor] house, window wreath

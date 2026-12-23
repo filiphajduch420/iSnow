@@ -131,8 +131,9 @@ enum Welcome {
     /// the window explains how to restore it instead of the separate alert.
     static func show(mode: Mode, axLost: Bool = false, delegate: AppDelegate) {
         UserDefaults.standard.set(version, forKey: seenKey)
-        if let w = window, w.isVisible {
+        if let w = window, w.isVisible || w.isMiniaturized {
             NSApp.activate()
+            w.deminiaturize(nil)
             w.makeKeyAndOrderFront(nil)
             return
         }
@@ -163,7 +164,7 @@ enum Welcome {
     }
 
     private static func releaseIfClosed() {
-        guard let w = window, !w.isVisible else { return }
+        guard let w = window, !w.isVisible, !w.isMiniaturized else { return }
         release()
     }
 

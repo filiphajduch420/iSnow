@@ -20,6 +20,13 @@ enum Snapshot {
             // A zoomed window filling the visible frame (down to the Dock).
             wins = [TrackedWindow(id: 3, frame: CGRect(x: 0, y: 62, width: 1200, height: 666))]
         }
+        // ISNOW_WINDOWS="x,y,w,h;x,y,w,h" replaces the windows (front to back), e.g. to stand one in front of the tree.
+        if let v = env["ISNOW_WINDOWS"] {
+            wins = v.split(separator: ";").enumerated().compactMap { i, w in
+                let n = w.split(separator: ",").compactMap { Double($0) }
+                return n.count == 4 ? TrackedWindow(id: 20 + i, frame: CGRect(x: n[0], y: n[1], width: n[2], height: n[3])) : nil
+            }
+        }
         // [1.3 tree] ISNOW_DOCK=left|right|none puts the Dock on a side of the screen or hides it.
         let dock: CGRect? = switch env["ISNOW_DOCK"] {
         case "left": CGRect(x: 0, y: 170, width: 62, height: 420)

@@ -158,7 +158,7 @@ enum ReleaseNotes {
     static func lines(_ markdown: String) -> [Line] {
         var out: [(Kind, String)] = []
         var inCode = false
-        for raw in markdown.components(separatedBy: .newlines) {
+        for raw in markdown.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: .newlines) {
             var s = raw.trimmingCharacters(in: .whitespaces)
             if s.hasPrefix("```") || s.hasPrefix("~~~") { inCode.toggle(); continue }
             if inCode { continue }                                  // code blocks (the checksum)
@@ -599,18 +599,18 @@ enum UpdateInstaller {
     }
 }
 
-/// Download progress for the update window.
-private final class DownloadProgress: NSObject, URLSessionDownloadDelegate, Sendable {
+/// Download progress for the update window. The async `download(for:delegate:)` never calls `didWriteData`, so the
+/// task's own `progress` is observed.
+private final class DownloadProgress: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
     let onProgress: @Sendable (Double) -> Void
+    private var observation: NSKeyValueObservation?      // set once, before the task starts
     init(onProgress: @escaping @Sendable (Double) -> Void) { self.onProgress = onProgress }
 
-    func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didWriteData bytesWritten: Int64,
-                    totalBytesWritten: Int64, totalBytesExpectedToWrite: Int64) {
-        guard totalBytesExpectedToWrite > 0 else { return }
-        onProgress(min(1, Double(totalBytesWritten) / Double(totalBytesExpectedToWrite)))
+    func urlSession(_ session: URLSession, didCreateTask task: URLSessionTask) {
+        observation = task.progress.observe(\.fractionCompleted) { [onProgress] p, _ in
+            if p.totalUnitCount > 0 { onProgress(min(1, p.fractionCompleted)) }
+        }
     }
-
-    func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {}
 }
 
 // MARK: - Window

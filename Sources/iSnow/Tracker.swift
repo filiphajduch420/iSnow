@@ -12,6 +12,9 @@ struct TrackedWindow: Sendable, Equatable {
 @MainActor
 final class Tracker {
     private(set) var windows: [TrackedWindow] = []      // front to back, layer-0 windows of regular apps
+    /// Windows that collect no snow but still hide the tree and the decorations: iSnow's own (settings, welcome)
+    /// and those of accessory apps (menu bar apps) that have been in front.
+    private(set) var plainWindows: [CGRect] = []
     private(set) var overlayOccluders: [CGRect] = []     // menus, popovers, notifications…
     private(set) var dockFrame: CGRect?                  // nil when unknown, or while an auto-hiding Dock is hidden
     private(set) var dockEstimated = false        // frame guessed from the Dock's preferences (no AX)
@@ -28,6 +31,16 @@ final class Tracker {
     /// Whether the Dock's own window is in the on-screen list. It is missing in a full-screen Space
     /// (see BUGS H1), so this is a hint for full-screen detection. Only meaningful if the Dock does not auto-hide.
     private(set) var dockWindowOnScreen = false
+    /// Finder's desktop windows, one per display. A full-screen Space has none, whatever the Dock does.
+    private var desktops: [CGRect] = []
+    private var desktopKnown = false              // Finder had a desktop window at least once
+    /// The menu bars of displays that show the desktop. The window list keeps the menu bar's windows in a
+    /// full-screen Space as well (they are only slid away), so they count only next to the desktop – or, when
+    /// Finder has no desktop window at all, next to the Dock's window (which an auto-hiding Dock lacks).
+    var shownMenuBars: [CGRect] {
+        guard desktopKnown else { return dockWindowOnScreen ? menuBars : [] }
+        return menuBars.filter { bar in desktops.contains { $0.intersects(bar) } }
+    }
     /// The Dock auto-hides: with Accessibility `dockFrame` follows it live as it slides in and out.
     var dockAutoHides: Bool { Self.estimate?.autohide == true }
 
@@ -47,8 +60,10 @@ final class Tracker {
     private var regularByPID: [pid_t: Bool] = [:]
     private var recheckTime: CFAbsoluteTime = 0
     private static let recheckInterval: CFAbsoluteTime = 5
+    private var accessoryWindows = Set<Int>()      // windows of accessory apps seen while the app was in front
     private var widgetHostPID: pid_t?              // com.apple.notificationcenterui
     private var dockPID: pid_t?                    // com.apple.dock
+    private var finderPID: pid_t?                  // com.apple.finder
     private var frontPID: pid_t?                   // frontmost app, from the activation notification
     private var windowServerPID: pid_t?
     private var notWindowServer = Set<pid_t>()
@@ -123,6 +138,7 @@ final class Tracker {
         switch bundleID {
         case "com.apple.notificationcenterui": widgetHostPID = pid
         case "com.apple.dock": dockPID = pid
+        case "com.apple.finder": finderPID = pid
         default: break
         }
     }
@@ -132,6 +148,7 @@ final class Tracker {
         guard let pid else { return }
         regularByPID[pid] = nil
         if pid == dockPID { dockPID = nil }
+        if pid == finderPID { finderPID = nil }
         if pid == widgetHostPID { widgetHostPID = nil }
         if pid == frontPID { frontPID = nil }        // the next activation sets it again
     }
@@ -166,12 +183,16 @@ final class Tracker {
         regularByPID = regularByPID.filter { Self.alive($0.key) }
         if let p = dockPID, !Self.alive(p) { dockPID = nil }
         if let p = widgetHostPID, !Self.alive(p) { widgetHostPID = nil }
-        if dockPID == nil || widgetHostPID == nil { resolveSystemPIDs() }
+        if let p = finderPID, !Self.alive(p) { finderPID = nil }
+        if dockPID == nil || widgetHostPID == nil || finderPID == nil { resolveSystemPIDs() }
     }
 
     private func resolveSystemPIDs() {
         if dockPID == nil {
             dockPID = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.dock").first?.processIdentifier
+        }
+        if finderPID == nil {
+            finderPID = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder").first?.processIdentifier
         }
         if widgetHostPID == nil {
             widgetHostPID = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.notificationcenterui")
@@ -248,9 +269,12 @@ final class Tracker {
         let frontPID = frontPID == ownPID ? nil : frontPID
         let count = CFArrayGetCount(list)
         var ws: [TrackedWindow] = []
+        var own: [CGRect] = []
+        var accessory = Set<Int>()
         var occ: [CGRect] = []
         var wid: [TrackedWindow] = []
         var bars: [CGRect] = []
+        var desks: [CGRect] = []
         var active: CGRect?
         var dockSeen = false
         var secureSeen = false
@@ -263,15 +287,20 @@ final class Tracker {
         for i in 0..<count {
             guard let item = CFArrayGetValueAtIndex(list, i) else { continue }
             let d = Unmanaged<CFDictionary>.fromOpaque(item).takeUnretainedValue()
-            guard let ownerPID = Self.int(d, kCGWindowOwnerPID), let pid = pid_t(exactly: ownerPID), pid != ownPID,
+            guard let ownerPID = Self.int(d, kCGWindowOwnerPID), let pid = pid_t(exactly: ownerPID),
                   let layer = Self.int(d, kCGWindowLayer),
                   let b = Self.rect(d, kCGWindowBounds) else { continue }
+            if pid == ownPID {
+                if layer == 0 { own.append(CGRect(x: b.minX, y: h - b.maxY, width: b.width, height: b.height)) }
+                continue
+            }
             if (Self.double(d, kCGWindowAlpha) ?? 1) < 0.05 { continue }
             // [applepay] authorization UI (password / Touch ID / permission prompts) – see SecureUI
             if !secureSeen, SecureUI.coverable(layer: layer, width: b.width, height: b.height),
                SecureUI.shared.ownsSecureWindows(pid) { secureSeen = true }
             let r = CGRect(x: b.minX, y: h - b.maxY, width: b.width, height: b.height)
             if layer < 0 {
+                if let finderPID, pid == finderPID, b.width >= 400 { desks.append(r) }
                 // Desktop widgets live in Notification Center's desktop-level windows. The window is
                 // the widget's grid cell; the visible widget is inset by about 11 points.
                 if let widgetHostPID, pid == widgetHostPID,
@@ -281,10 +310,13 @@ final class Tracker {
                 }
             } else if layer == 0 {
                 if let id = Self.int(d, kCGWindowNumber) { plain.append((id, pid, b.width, b.height)) }   // [applepay]
-                // Only regular apps: accessory apps keep invisible helper windows (annotation, dimmers…).
-                guard b.width >= 60, b.height >= 40,
-                      isRegular(pid, recheck: recheck, rechecked: &rechecked),
-                      let id = Self.int(d, kCGWindowNumber) else { continue }
+                guard b.width >= 60, b.height >= 40, let id = Self.int(d, kCGWindowNumber) else { continue }
+                // Only regular apps: accessory apps keep invisible helper windows (annotation, dimmers…). A window
+                // of theirs counts as a real one (it hides the tree) once its app has been in front with it.
+                guard isRegular(pid, recheck: recheck, rechecked: &rechecked) else {
+                    if pid == frontPID || accessoryWindows.contains(id) { accessory.insert(id); own.append(r) }
+                    continue
+                }
                 ws.append(TrackedWindow(id: id, frame: r))
                 if active == nil, pid == frontPID { active = r }
             } else if layer == Self.mainMenuLevel || layer == Self.statusLevel {
@@ -295,12 +327,16 @@ final class Tracker {
                 occ.append(r)
             }
         }
-        if ws != windows || occ != overlayOccluders || wid != widgets || bars != menuBars
+        accessoryWindows = accessory
+        if ws != windows || own != plainWindows || occ != overlayOccluders || wid != widgets || bars != menuBars || desks != desktops
             || active != activeWindow || dockSeen != dockWindowOnScreen {
             windows = ws
+            plainWindows = own
             overlayOccluders = occ
             widgets = wid
             menuBars = bars
+            desktops = desks
+            if !desks.isEmpty { desktopKnown = true }
             activeWindow = active
             dockWindowOnScreen = dockSeen
             revision &+= 1
@@ -359,7 +395,7 @@ final class Tracker {
             // An auto-hiding Dock: its frame follows it as it slides; below the screen edge it is hidden.
             switch r {
             case .found(let f):
-                let shown = f.maxY > 1 ? f : nil
+                let shown = Self.dockShown(f, screens: NSScreen.screens.map(\.frame)) ? f : nil
                 setDock(shown, avoid: shown, estimated: false)
                 dockFromAX = true
             case .missing:
@@ -378,6 +414,15 @@ final class Tracker {
         case .timedOut:
             break                                   // keep the last known frame
         }
+    }
+
+    /// Whether an auto-hiding Dock at `f` shows on a screen. Hidden at the bottom, it lies just below the edge of
+    /// its own screen – which may be inside another one; at the side it is always on the outermost screen.
+    nonisolated static func dockShown(_ f: CGRect, screens: [CGRect]) -> Bool {
+        let below = f.width > f.height && screens.contains { s in
+            f.maxY <= s.minY + 1 && f.maxY > s.minY - f.height && f.maxX > s.minX && f.minX < s.maxX
+        }
+        return !below && screens.contains { $0.intersects(f) }
     }
 
     /// Uses the cached estimate (nil frames when the Dock auto-hides or sits at the side).
@@ -649,11 +694,12 @@ enum AXProbe {
         return (role, CGRect(x: p.x, y: h - p.y - s.height, width: s.width, height: s.height))
     }
 
-    nonisolated static func children(_ el: AXUIElement) -> [AXUIElement] {
+    /// nil when the app did not answer in time (as opposed to an element without children).
+    nonisolated static func children(_ el: AXUIElement) -> [AXUIElement]? {
         var v: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(el, kAXChildrenAttribute as CFString, &v) == .success,
-              let arr = v as? [AXUIElement] else { return [] }
-        return arr
+        let error = AXUIElementCopyAttributeValue(el, kAXChildrenAttribute as CFString, &v)
+        if error == .cannotComplete { return nil }
+        return error == .success ? v as? [AXUIElement] ?? [] : []
     }
 
     nonisolated static func role(_ el: AXUIElement) -> String {
@@ -672,7 +718,8 @@ enum AXProbe {
     /// Frame of the Dock's icon list.
     nonisolated static func dockFrame(primaryHeight h: CGFloat, deadline: CFAbsoluteTime) -> Result<CGRect> {
         guard let dock = app("com.apple.dock") else { return .missing }
-        for c in children(dock) {
+        guard let list = children(dock) else { return .timedOut }
+        for c in list {
             if CFAbsoluteTimeGetCurrent() > deadline { return .timedOut }
             if let i = info(c, primaryHeight: h), i.role == (kAXListRole as String),
                let f = i.frame, f.width > 20, f.height > 20 { return .found(f) }
@@ -693,12 +740,15 @@ enum AXProbe {
             f = CGRect(x: f.midX - side / 2, y: f.maxY - side, width: side, height: side)
             out.append(f)
         }
-        for area in children(finder) where role(area) == (kAXScrollAreaRole as String) {
-            for g in children(area) {
+        guard let areas = children(finder) else { return .timedOut }
+        for area in areas where role(area) == (kAXScrollAreaRole as String) {
+            guard let groups = children(area) else { return .timedOut }
+            for g in groups {
                 if CFAbsoluteTimeGetCurrent() > deadline { return .timedOut }
                 guard let gi = info(g, primaryHeight: h) else { continue }
                 if containerRoles.contains(gi.role) {
-                    for it in children(g) {
+                    guard let items = children(g) else { return .timedOut }
+                    for it in items {
                         if CFAbsoluteTimeGetCurrent() > deadline { return .timedOut }
                         if let ii = info(it, primaryHeight: h) { add(ii.role, ii.frame) }
                         if out.count > 200 { return .found(out) }
