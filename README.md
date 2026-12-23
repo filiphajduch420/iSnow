@@ -10,22 +10,22 @@ goes straight through the snow.
 
 ![iSnow – snow drifts on windows, icicles and snowmen on the Dock](media/hero.png)
 
-**Current version: 1.3.1** · macOS 14 Sonoma or later · Apple silicon and Intel · about 4 MB · [MIT License](LICENSE)
+**Current version: 1.3.2** · macOS 14 Sonoma or later · Apple silicon and Intel · about 4 MB · [MIT License](LICENSE)
 
 ## Install
 
 ### Download (recommended)
 
-1. Download **`iSnow-v1.3.1.dmg`** (and `iSnow-v1.3.1.dmg.sha256`) from the
+1. Download **`iSnow-v1.3.2.dmg`** (and `iSnow-v1.3.2.dmg.sha256`) from the
    [Releases](https://github.com/filiphajduch420/iSnow/releases/latest) page.
 2. Verify the download – with both files in the same folder, run:
    ```sh
-   shasum -a 256 -c iSnow-v1.3.1.dmg.sha256
+   shasum -a 256 -c iSnow-v1.3.2.dmg.sha256
    ```
-   It should print `iSnow-v1.3.1.dmg: OK`. The SHA-256 of `iSnow-v1.3.1.dmg` is:
+   It should print `iSnow-v1.3.2.dmg: OK`. The SHA-256 of `iSnow-v1.3.2.dmg` is:
    <!-- sha256 -->
    ```
-   2de85ede7386da6cad52881473ff8ba357e5db54332edae123ffc16d7c5df03c
+   ad2a54063a9b0703225ed087f832e996bcc7e27ef9aef8c7f6d31e1c0b41b7c5
    ```
    <!-- /sha256 -->
 3. Open the DMG and drag **iSnow** onto **Applications**.
@@ -354,6 +354,21 @@ checking the rendering without screen recording permission. Environment variable
 | `ISNOW_NOTCHFULL=1` | After a minute, a full-screen app below the notch with the menu bar hidden |
 
 ## Changelog
+
+### 1.3.2 – 23 December 2026
+
+- **The tree, the decorations and snowmen stand behind your windows** – a window hides exactly the part it
+  covers instead of letting it shine through. For snowmen, *Snowmen stand behind windows* in Settings turns
+  it off
+- With an auto-hiding Dock, a maximized window no longer counts as a full-screen app and hides the snow
+- Snowmen no longer fall over and over at the edge of the screen, hang in the air after switching Spaces or
+  pile up in one place with the Dock on the right
+- Santa and the snowplow leave no sparks and snow over full-screen apps
+- A window gets its latest drift back after full screen, even when you moved it in between
+- The menu shows the temperature the snow really follows
+- Updates show the download progress and check that your macOS is new enough; *Restore Defaults* turns the
+  daily check back on
+- Less work while paused and when nothing on the screen changes
 
 ### 1.3.1 – 23 November 2026
 
